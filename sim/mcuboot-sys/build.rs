@@ -35,6 +35,7 @@ fn main() {
     let enc_x25519 = env::var("CARGO_FEATURE_ENC_X25519").is_ok();
     let enc_aes256_x25519 = env::var("CARGO_FEATURE_ENC_AES256_X25519").is_ok();
     let bootstrap = env::var("CARGO_FEATURE_BOOTSTRAP").is_ok();
+    let arduino_hooks = env::var("CARGO_FEATURE_ARDUINO_HOOKS").is_ok();
     let multiimage = env::var("CARGO_FEATURE_MULTIIMAGE").is_ok();
     let downgrade_prevention = env::var("CARGO_FEATURE_DOWNGRADE_PREVENTION").is_ok();
     let ram_load = env::var("CARGO_FEATURE_RAM_LOAD").is_ok();
@@ -104,6 +105,25 @@ fn main() {
         if !swap_offset && !swap_move {
             conf.conf.define("MCUBOOT_OVERWRITE_ONLY_FAST", None);
         }
+    }
+
+    if arduino_hooks {
+        // The core's hooks (directory ARDUINO_MCUBOOT_HOOKS), run by
+        // csupport/arduino_boot.c against the stand-ins of arduino_zephyr/.
+        println!("cargo:rerun-if-env-changed=ARDUINO_MCUBOOT_HOOKS");
+        let dir = fs::canonicalize(env::var("ARDUINO_MCUBOOT_HOOKS").unwrap()).unwrap();
+        for (name, def) in [("boot_hooks.c", "ARDUINO_MCUBOOT_HOOKS_FILE"),
+                            ("dfu_boot_mode.c", "ARDUINO_MCUBOOT_DFU_BOOT_MODE_FILE"),
+                            ("double_tap.c", "ARDUINO_MCUBOOT_DOUBLE_TAP_FILE")] {
+            let file = dir.join(name);
+            println!("cargo:rerun-if-changed={}", file.display());
+            conf.conf.define(def, Some(format!("\"{}\"", file.display()).as_str()));
+        }
+        conf.conf.define("MCUBOOT_IMAGE_ACCESS_HOOKS", None);
+        // boot_check_for_updates(), used by the boot mode hook.
+        conf.conf.define("MCUBOOT_USB_DFU", None);
+        conf.conf.include("csupport/arduino_zephyr");
+        conf.file("csupport/arduino_boot.c");
     }
 
     if check_load_addr {

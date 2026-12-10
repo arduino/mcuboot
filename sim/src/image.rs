@@ -3757,3 +3757,6 @@ fn skip_slow_test() -> bool {
 fn skip_very_slow_test() -> bool {
     std::env::var_os("MCUBOOT_RUN_VERY_SLOW_TESTS").is_none()
 }
+
+#[cfg(feature = "arduino-hooks")]
+include!("arduino.rs");
