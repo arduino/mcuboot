@@ -133,11 +133,20 @@ static inline int retained_mem_write(const struct device *dev, size_t offset, co
 
 /* drivers/hwinfo.h */
 #define CONFIG_HWINFO
-#define RESET_PIN      (1u << 0)
-#define RESET_SOFTWARE (1u << 1)
+#define RESET_PIN            (1u << 0)
+#define RESET_SOFTWARE       (1u << 1)
+#define RESET_BROWNOUT       (1u << 2)
+#define RESET_POR            (1u << 3)
+#define RESET_WATCHDOG       (1u << 4)
+#define RESET_LOW_POWER_WAKE (1u << 7)
 
 static inline int hwinfo_get_reset_cause(uint32_t *cause) {
 	*cause = sim_io->pin_reset ? RESET_PIN : RESET_SOFTWARE;
+	return 0;
+}
+
+/* Each simulated boot reports its own cause: nothing to clear */
+static inline int hwinfo_clear_reset_cause(void) {
 	return 0;
 }
 
