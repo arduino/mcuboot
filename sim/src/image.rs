@@ -270,9 +270,33 @@ impl ImagesBuilder {
     pub fn each_device<F>(f: F)
         where F: Fn(Self)
     {
+        Self::each_device_where(|_, _, _| true, f)
+    }
+
+    /// Like `each_device`, for the interruption sweeps.  They take a time
+    /// quadratic in the size of the image, and the alignment and erased value
+    /// variants of a device go through the same flash operations: when the
+    /// slow tests are enabled, the sweeps only run the erased value of
+    /// the NOR flash (0xff), and only on devices that are not a variation of
+    /// another one (K64fMulti is K64f over several devices).
+    pub fn each_sweep_device<F>(f: F)
+        where F: Fn(Self)
+    {
+        Self::each_device_where(|dev, _, erased_val| {
+            skip_slow_test() ||
+                (erased_val == 0xff && !matches!(dev, DeviceName::K64fMulti))
+        }, f)
+    }
+
+    fn each_device_where<P, F>(filter: P, f: F)
+        where P: Fn(DeviceName, usize, u8) -> bool, F: Fn(Self)
+    {
         for &dev in ALL_DEVICES {
             for &align in test_alignments() {
                 for &erased_val in &[0, 0xff] {
+                    if !filter(dev, align, erased_val) {
+                        continue;
+                    }
                     match Self::device_usable(dev, align, erased_val)
                             .and_then(|()| Self::new(dev, align, erased_val)) {
                         Ok(run) => f(run),

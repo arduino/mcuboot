@@ -27,10 +27,13 @@ use mcuboot_sys::c;
 /// $arg will be bound to each device.
 macro_rules! test_shell {
     ($name:ident, $arg: ident, $body:expr) => {
+        test_shell!($name, each_device, $arg, $body);
+    };
+    ($name:ident, $each:ident, $arg: ident, $body:expr) => {
         #[test]
         fn $name() {
             testlog::setup();
-            ImagesBuilder::each_device(|$arg| {
+            ImagesBuilder::$each(|$arg| {
                 $body;
             });
         }
@@ -49,20 +52,32 @@ macro_rules! sim_test {
     };
 }
 
+/// Like `sim_test`, for the interruption sweeps: with the slow tests enabled,
+/// they run on fewer device variants (see `ImagesBuilder::each_sweep_device`).
+macro_rules! sweep_test {
+    ($name:ident, $maker:ident($($margs:expr),*), $test:ident($($targs:expr),*)) => {
+        test_shell!($name, each_sweep_device, r, {
+            let image = r.$maker($($margs),*);
+            dump_image(&image, stringify!($name));
+            assert!(!image.$test($($targs),*));
+        });
+    };
+}
+
 sim_test!(bad_secondary_slot, make_bad_secondary_slot_image(ImageManipulation::BadSignature), run_signfail_upgrade());
 sim_test!(secondary_trailer_leftover, make_erased_secondary_image(), run_secondary_leftover_trailer());
-sim_test!(upgrade_over_stale_status, make_image(&NO_DEPS, false), run_upgrade_over_stale_status());
+sweep_test!(upgrade_over_stale_status, make_image(&NO_DEPS, false), run_upgrade_over_stale_status());
 sim_test!(bootstrap, make_bootstrap_image(), run_bootstrap());
-sim_test!(bootstrap_with_fails, make_bootstrap_image(), run_bootstrap_with_fails());
+sweep_test!(bootstrap_with_fails, make_bootstrap_image(), run_bootstrap_with_fails());
 sim_test!(oversized_bootstrap, make_oversized_bootstrap_image(), run_oversized_bootstrap());
 sim_test!(sector_aligned_bootstrap, make_sector_aligned_bootstrap_image(), run_bootstrap());
 sim_test!(norevert_newimage, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_norevert_newimage());
 sim_test!(basic_revert, make_image(&NO_DEPS, true), run_basic_revert());
-sim_test!(revert_with_fails, make_image(&NO_DEPS, false), run_revert_with_fails());
-sim_test!(revert_with_torn_writes, make_image(&NO_DEPS, false), run_revert_with_torn_writes());
-sim_test!(revert_with_double_fails, make_image(&NO_DEPS, false), run_revert_with_double_fails(false));
-sim_test!(revert_with_double_torn_fails, make_image(&NO_DEPS, false), run_revert_with_double_fails(true));
-sim_test!(perm_with_fails, make_image(&NO_DEPS, true), run_perm_with_fails());
+sweep_test!(revert_with_fails, make_image(&NO_DEPS, false), run_revert_with_fails());
+sweep_test!(revert_with_torn_writes, make_image(&NO_DEPS, false), run_revert_with_torn_writes());
+sweep_test!(revert_with_double_fails, make_image(&NO_DEPS, false), run_revert_with_double_fails(false));
+sweep_test!(revert_with_double_torn_fails, make_image(&NO_DEPS, false), run_revert_with_double_fails(true));
+sweep_test!(perm_with_fails, make_image(&NO_DEPS, true), run_perm_with_fails());
 sim_test!(perm_with_random_fails, make_image(&NO_DEPS, true), run_perm_with_random_fails(5));
 sim_test!(norevert, make_image(&NO_DEPS, true), run_norevert());
 sim_test!(oversized_secondary_slot, make_oversized_secondary_slot_image(), run_fail_upgrade_primary_intact());
@@ -70,7 +85,7 @@ sim_test!(swap_write_fail_primary, make_image(&NO_DEPS, false), run_swap_write_f
 sim_test!(swap_write_fail_scratch, make_image(&NO_DEPS, false), run_swap_write_fail(true));
 sim_test!(overwrite_write_fail, make_image(&NO_DEPS, false), run_overwrite_write_fail());
 sim_test!(status_gap, make_image(&NO_DEPS, false), run_status_gap());
-sim_test!(resume_invalid_image, make_bad_secondary_slot_image(ImageManipulation::BadSignature), run_resume_invalid_image());
+sweep_test!(resume_invalid_image, make_bad_secondary_slot_image(ImageManipulation::BadSignature), run_resume_invalid_image());
 sim_test!(primary_enc_key_fail, make_image(&NO_DEPS, false), run_primary_enc_key_fail());
 #[cfg(feature = "check-load-addr")]
 sim_test!(wrong_load_addr, make_bad_secondary_slot_image(ImageManipulation::WrongOffset), run_fail_upgrade_primary_intact());
